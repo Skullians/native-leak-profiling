@@ -26,7 +26,8 @@ I'd start out with these images - they're based on the Jemalloc memory allocator
 GraalVM and EOL Java vers (24, 26) are excluded, since they no longer get updates.
 
 > [!CAUTION]
-> The GraalVM images are no longer maintained. GraalVM Community stopped updating them, so they will not get fixes for Java vulns... such as [Java4Shell (CVE-2026-114938)](https://www.aikido.dev/blog/java-17-rce-vulnerability-cve-2026-114938). Use Adoptium, Azul, or Corretto images instead.
+> The GraalVM images are no longer maintained. GraalVM Community stopped updating them, so they will not get fixes for Java vulns... such as [Java4Shell (CVE-2026-114938)](https://www.aikido.dev/blog/java-17-rce-vulnerability-cve-2026-114938). Use Adoptium, Azul, or Corretto images instead.\
+> Update, apparently they pushed a patch a week ago which is quite miraculous, but STILL don't be dumb!
 
 # Performance Images
 
