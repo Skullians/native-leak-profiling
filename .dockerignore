@@ -1,0 +1,29 @@
+# Docker build context exclusions
+# For native-leak-profiling images
+
+# Build scripts - not needed at runtime
+scripts/
+
+# Documentation and licensing
+*.md
+LICENSE
+
+# GitHub workflow files
+*.yml
+*.yaml
+
+# Root readme
+README.md
+
+# Git directory
+.git/
+
+# GitHub directory (unless needed for builds)
+.github/
+
+# Any other temporary or generated files
+/tmp/*
+/cache/*
+
+# Exclude Docker specific
+.dockerinit
