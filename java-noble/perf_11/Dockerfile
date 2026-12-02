@@ -63,7 +63,7 @@ LABEL       org.opencontainers.image.licenses=MIT
 # Changes made here:
 # - Added libjemalloc-dev, graphviz and binutils, to provide access to the jeprof command (graphviz and binutils are dependencies of jeprof)
 RUN apt-get update -y && \
-    apt-get install -y --no-install-recommends libjemalloc-dev graphviz binutils ca-certificates tzdata && \
+    apt-get install -y --no-install-recommends libjemalloc-dev graphviz binutils ca-certificates tzdata libstdc++6 && \
     useradd -d /home/container -m container && \
     rm -rf /var/lib/apt/lists/*
 
