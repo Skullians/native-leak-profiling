@@ -22,10 +22,11 @@
 
 FROM debian:bookworm-slim AS builder
 
-# Install deps for mimalloc building
+# Install deps for jemalloc building
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
         build-essential \
+        graphviz \
         which \
         lsof \
         curl \
@@ -39,7 +40,6 @@ RUN apt-get update && \
         tzdata \
         iproute2 \
         libstdc++6 \
-        cmake \
         autoconf && \
     rm -rf /var/lib/apt/lists/*
 
@@ -47,11 +47,12 @@ RUN mkdir -p /opt /tmp/jprof /tmp/nmt /tmp/pmap /diagnostic
 
 WORKDIR /opt
 
-# We manually compile mimalloc here
-COPY scripts/build/mimalloc.sh /opt/mimalloc.sh
-RUN chmod +x /opt/mimalloc.sh && /opt/mimalloc.sh
-
-# Adapted from https://github.com/pterodactyl/yolks/blob/master/java/11/Dockerfile
+# We manually compile jemalloc here, as installing through apt-get (libjemalloc2) does not enable the profiling options we need in Jemalloc.
+# If you look in yhe build script, we use the --enable-prof flag in the autogen.sh script to enable profiling.
+COPY scripts/build/jemalloc.sh /opt/jemalloc.sh
+RUN chmod +x /opt/jemalloc.sh
+RUN /opt/jemalloc.sh
+# Adapted from https://github.com/pterodactyl/yolks/blob/master/java/8/Dockerfile
 FROM --platform=$TARGETOS/$TARGETARCH eclipse-temurin:11-jdk-noble
 
 LABEL       author="Matthew Penner" maintainer="matthew@pterodactyl.io"
@@ -59,8 +60,10 @@ LABEL       author="Matthew Penner" maintainer="matthew@pterodactyl.io"
 LABEL       org.opencontainers.image.source="https://github.com/pterodactyl/yolks"
 LABEL       org.opencontainers.image.licenses=MIT
 
+# Changes made here:
+# - Added libjemalloc-dev, graphviz and binutils, to provide access to the jeprof command (graphviz and binutils are dependencies of jeprof)
 RUN apt-get update -y && \
-    apt-get install -y --no-install-recommends screen lsof curl ca-certificates openssl git tar sqlite3 fontconfig libfreetype6 tzdata iproute2 numactl libstdc++6 && \
+    apt-get install -y --no-install-recommends libjemalloc-dev graphviz binutils ca-certificates tzdata && \
     useradd -d /home/container -m container && \
     rm -rf /var/lib/apt/lists/*
 
@@ -70,8 +73,8 @@ ENV USER=container \
 
 WORKDIR /home/container/
 
-# Changes: Copy compiled libmimalloc.so file to final image.
-COPY --from=builder /usr/local/lib/libmimalloc.so* /usr/local/lib/
-COPY scripts/mimalloc.sh /entrypoint.sh
+# Changes: Copy compiled libjemalloc.so file to final image.
+COPY --from=builder /usr/local/lib/libjemalloc.so* /usr/local/lib/
+COPY scripts/jemalloc.sh /entrypoint.sh
 
 CMD ["/bin/bash", "/entrypoint.sh"]

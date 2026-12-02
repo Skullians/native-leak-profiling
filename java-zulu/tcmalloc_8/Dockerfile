@@ -52,6 +52,7 @@ WORKDIR /opt
 COPY scripts/build/tcmalloc.sh /opt/tcmalloc.sh
 RUN chmod +x /opt/tcmalloc.sh && /opt/tcmalloc.sh
 
+# Adapted from https://github.com/pterodactyl/yolks/blob/master/java/8/Dockerfile
 FROM --platform=$TARGETOS/$TARGETARCH azul/zulu-openjdk-debian:8-latest
 
 LABEL       author="Matthew Penner" maintainer="matthew@pterodactyl.io"
@@ -60,7 +61,7 @@ LABEL       org.opencontainers.image.source="https://github.com/pterodactyl/yolk
 LABEL       org.opencontainers.image.licenses=MIT
 
 RUN apt-get update -y && \
-    apt-get install -y --no-install-recommends screen lsof curl ca-certificates openssl git tar sqlite3 fontconfig libfreetype6 tzdata iproute2 numactl libstdc++6 && \
+    apt-get install -y --no-install-recommends ca-certificates tzdata libstdc++6 && \
     useradd -d /home/container -m container && \
     rm -rf /var/lib/apt/lists/*
 
