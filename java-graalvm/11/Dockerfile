@@ -21,7 +21,7 @@
 # SOFTWARE.
 #
 
-FROM ghcr.io/graalvm/jdk-community:11-ol9 AS builder
+FROM ghcr.io/graalvm/jdk:ol8-java11 AS builder
 
 RUN microdnf install -y epel-release && \
     microdnf install -y gcc gcc-c++ make git autoconf tar && \
@@ -31,7 +31,7 @@ RUN --mount=type=bind,source=scripts/build/jemalloc.sh,target=/tmp/build.sh \
     bash /tmp/build.sh
 
 # Adapted from https://github.com/trenutoo/pterodactyl-images/blob/main/java-graalvm/11/Dockerfile
-FROM --platform=$TARGETOS/$TARGETARCH ghcr.io/graalvm/jdk-community:11-ol9
+FROM --platform=$TARGETOS/$TARGETARCH ghcr.io/graalvm/jdk:ol8-java11
 
 LABEL author="Softwarenoob" maintainer="admin@softwarenoob.com"
 LABEL org.opencontainers.image.source="https://github.com/Software-Noob/pterodactyl-images"
