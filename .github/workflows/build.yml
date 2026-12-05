@@ -104,7 +104,6 @@ jobs:
                   context: .
                   file: ./${{ inputs.family }}/${{ matrix.tag }}/Dockerfile
                   platforms: linux/${{ matrix.arch }}
-                  tags: ${{ env.IMAGE }}:${{ matrix.tag }}
                   outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
 
             - name: Export
