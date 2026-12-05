@@ -8,7 +8,7 @@ cd "$BUILD_DIR"
 
 if [ ! -d jemalloc ]; then
     echo "Cloning jemalloc"
-    git clone https://github.com/jemalloc/jemalloc.git
+    git clone --depth 1 https://github.com/jemalloc/jemalloc.git
 fi
 
 cd jemalloc
@@ -17,8 +17,8 @@ echo "Running autogen"
 ./autogen.sh --enable-prof
 
 echo "Building jemalloc"
-make dist
-make
-make install
+make -j"$(nproc)"
+make install_bin install_lib_shared
+strip --strip-unneeded /usr/local/lib/libjemalloc.so*
 
 echo "jemalloc installed"

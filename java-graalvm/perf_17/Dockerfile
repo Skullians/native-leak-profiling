@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 #
 # Copyright (c) 2021 Matthew Penner
 #
@@ -22,29 +23,22 @@
 
 FROM ghcr.io/graalvm/jdk-community:17-ol9 AS builder
 
-# Install deps for mimalloc building
 RUN microdnf install -y epel-release && \
-    microdnf update && \
-    microdnf install -y gcc gcc-c++ make git autoconf tar cmake
+    microdnf install -y gcc gcc-c++ make git autoconf tar cmake && \
+    microdnf clean all
 
-RUN mkdir -p /opt /tmp/jprof /tmp/nmt /tmp/pmap /diagnostic
-
-WORKDIR /opt
-
-# We manually compile mimalloc here
-COPY scripts/build/mimalloc.sh /opt/mimalloc.sh
-RUN chmod +x /opt/mimalloc.sh && /opt/mimalloc.sh
+RUN --mount=type=bind,source=scripts/build/mimalloc.sh,target=/tmp/build.sh \
+    bash /tmp/build.sh
 
 # Adapted from https://github.com/trenutoo/pterodactyl-images/blob/main/java-graalvm/17/Dockerfile
 FROM --platform=$TARGETOS/$TARGETARCH ghcr.io/graalvm/jdk-community:17-ol9
 
 LABEL author="Softwarenoob" maintainer="admin@softwarenoob.com"
 LABEL org.opencontainers.image.source="https://github.com/Software-Noob/pterodactyl-images"
-LABEL org.opencontainers.image.licenses="MIT"
+LABEL org.opencontainers.image.licenses=MIT
 
 RUN microdnf install -y epel-release && \
-    microdnf update && \
-    microdnf install -y curl ca-certificates openssl git tar sqlite fontconfig tzdata iproute gcc gcc-c++ freetype libstdc++ lsof numactl glibc glibc-locale-source glibc-langpack-en && \
+    microdnf install -y curl ca-certificates tar fontconfig tzdata iproute freetype libstdc++ numactl glibc-langpack-en && \
     microdnf clean all && \
     adduser --home-dir /home/container container
 
@@ -54,7 +48,6 @@ ENV USER=container \
 
 WORKDIR /home/container/
 
-# Changes: Copy compiled libmimalloc.so file to final image.
 COPY --from=builder /usr/local/lib64/libmimalloc.so* /usr/local/lib/
 COPY scripts/mimalloc.sh /entrypoint.sh
 COPY scripts/graalvm-eol.sh /graalvm-eol.sh
