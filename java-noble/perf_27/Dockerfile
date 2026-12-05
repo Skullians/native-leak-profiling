@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 #
 # Copyright (c) 2021 Matthew Penner
 #
@@ -22,35 +23,14 @@
 
 FROM debian:bookworm-slim AS builder
 
-# Install deps for mimalloc building
-RUN apt-get update && \
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    apt-get update && \
     apt-get install -y --no-install-recommends \
-        build-essential \
-        which \
-        lsof \
-        curl \
-        ca-certificates \
-        openssl \
-        git \
-        tar \
-        sqlite3 \
-        fontconfig \
-        libfreetype6 \
-        tzdata \
-        iproute2 \
-        libstdc++6 \
-        cmake \
-        autoconf && \
-    rm -rf /var/lib/apt/lists/*
+        build-essential ca-certificates git cmake
 
-RUN mkdir -p /opt /tmp/jprof /tmp/nmt /tmp/pmap /diagnostic
-
-WORKDIR /opt
-
-# We manually compile mimalloc here
-COPY scripts/build/mimalloc.sh /opt/mimalloc.sh
-RUN chmod +x /opt/mimalloc.sh && /opt/mimalloc.sh
-
+RUN --mount=type=bind,source=scripts/build/mimalloc.sh,target=/tmp/build.sh \
+    bash /tmp/build.sh
 # Temurin only publishes 27 on Ubuntu resolute, so this installs it on noble from Adoptium's apt repository.
 FROM --platform=$TARGETOS/$TARGETARCH ubuntu:noble
 
@@ -62,20 +42,19 @@ LABEL       org.opencontainers.image.licenses=MIT
 # Same locale as the eclipse-temurin noble images.
 ENV LANG='en_US.UTF-8' LANGUAGE='en_US:en' LC_ALL='en_US.UTF-8'
 
-RUN apt-get update -y && \
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    apt-get update && \
     apt-get install -y --no-install-recommends ca-certificates curl locales && \
     echo "en_US.UTF-8 UTF-8" >> /etc/locale.gen && \
     locale-gen en_US.UTF-8 && \
-    mkdir -p /etc/apt/keyrings && \
+    mkdir -p /etc/apt/keyrings /opt/java && \
     curl -fsSL https://packages.adoptium.net/artifactory/api/gpg/key/public -o /etc/apt/keyrings/adoptium.asc && \
     echo "deb [signed-by=/etc/apt/keyrings/adoptium.asc] https://packages.adoptium.net/artifactory/deb noble main" > /etc/apt/sources.list.d/adoptium.list && \
-    apt-get update -y && \
-    apt-get install -y --no-install-recommends temurin-27-jdk screen lsof openssl git tar sqlite3 fontconfig libfreetype6 tzdata iproute2 numactl libstdc++6 && \
+    apt-get update && \
+    apt-get install -y --no-install-recommends temurin-27-jdk curl ca-certificates tar fontconfig libfreetype6 tzdata iproute2 numactl libstdc++6 && \
     useradd -d /home/container -m container && \
-    rm -rf /var/lib/apt/lists/*
-
-# Same JAVA_HOME as the eclipse-temurin noble images.
-RUN mkdir -p /opt/java && ln -sfn "/usr/lib/jvm/temurin-27-jdk-$(dpkg --print-architecture)" /opt/java/openjdk
+    ln -sfn "/usr/lib/jvm/temurin-27-jdk-$(dpkg --print-architecture)" /opt/java/openjdk
 
 ENV JAVA_HOME=/opt/java/openjdk \
     PATH=/opt/java/openjdk/bin:$PATH

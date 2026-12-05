@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 #
 # Copyright (c) 2021 Matthew Penner
 #
@@ -22,39 +23,14 @@
 
 FROM debian:bookworm-slim AS builder
 
-# Install deps for jemalloc building
-RUN apt-get update && \
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    apt-get update && \
     apt-get install -y --no-install-recommends \
-        build-essential \
-        graphviz \
-        which \
-        lsof \
-        curl \
-        ca-certificates \
-        openssl \
-        git \
-        tar \
-        sqlite3 \
-        fontconfig \
-        libfreetype6 \
-        tzdata \
-        iproute2 \
-        libstdc++6 \
-        autoconf && \
-    rm -rf /var/lib/apt/lists/*
+        build-essential ca-certificates git autoconf
 
-RUN mkdir -p /opt /tmp/jprof /tmp/nmt /tmp/pmap /diagnostic
-
-WORKDIR /opt
-
-# We manually compile jemalloc here, as installing through apt-get (libjemalloc2) does not enable the profiling options we need in Jemalloc.
-# If you look in yhe build script, we use the --enable-prof flag in the autogen.sh script to enable profiling.
-COPY scripts/build/jemalloc.sh /opt/jemalloc.sh
-RUN chmod +x /opt/jemalloc.sh
-RUN /opt/jemalloc.sh
-
-# wanted glibc 2.36, and amazon linux 2023 (which is what regular alpine-jdk images are based on) is STILL 2.34...
-# so i'm basing it off of debian and packaging that perra in
+RUN --mount=type=bind,source=scripts/build/jemalloc.sh,target=/tmp/build.sh \
+    bash /tmp/build.sh
 FROM --platform=$TARGETOS/$TARGETARCH debian:bookworm-slim
 
 LABEL       author="Matthew Penner" maintainer="matthew@pterodactyl.io"
@@ -63,19 +39,18 @@ LABEL       org.opencontainers.image.source="https://github.com/pterodactyl/yolk
 LABEL       org.opencontainers.image.licenses=MIT
 
 # Changes made here:
-# - Added libjemalloc-dev, graphviz and binutils, to provide access to the jeprof command (graphviz and binutils are dependencies of jeprof)
-RUN apt-get update -y && \
+# - Copied jeprof from builder and added graphviz and binutils (dependencies of jeprof), avoiding libjemalloc-dev bloat
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    apt-get update && \
     apt-get install -y --no-install-recommends ca-certificates curl && \
-    mkdir -p /etc/apt/keyrings && \
+    mkdir -p /etc/apt/keyrings /opt/java && \
     curl -fsSL https://apt.corretto.aws/corretto.key -o /etc/apt/keyrings/corretto.asc && \
     echo "deb [signed-by=/etc/apt/keyrings/corretto.asc] https://apt.corretto.aws stable main" > /etc/apt/sources.list.d/corretto.list && \
-    apt-get update -y && \
-    apt-get install -y --no-install-recommends java-11-amazon-corretto-jdk screen procps libjemalloc-dev graphviz binutils lsof openssl git tar sqlite3 fontconfig libfreetype6 tzdata iproute2 numactl libstdc++6 && \
+    apt-get update && \
+    apt-get install -y --no-install-recommends java-11-amazon-corretto-jdk procps graphviz binutils curl ca-certificates tar fontconfig libfreetype6 tzdata iproute2 numactl libstdc++6 && \
     useradd -d /home/container -m container && \
-    rm -rf /var/lib/apt/lists/*
-
-# jeprof is picky
-RUN mkdir -p /opt/java && ln -sfn /usr/lib/jvm/java-11-amazon-corretto /opt/java/openjdk
+    ln -sfn /usr/lib/jvm/java-11-amazon-corretto /opt/java/openjdk
 
 ENV JAVA_HOME=/opt/java/openjdk \
     PATH=/opt/java/openjdk/bin:$PATH
@@ -88,6 +63,7 @@ WORKDIR /home/container/
 
 # Changes: Copy compiled libjemalloc.so file to final image.
 COPY --from=builder /usr/local/lib/libjemalloc.so* /usr/local/lib/
+COPY --from=builder /usr/local/bin/jeprof /usr/local/bin/jeprof
 COPY scripts/jemalloc.sh /entrypoint.sh
 
 CMD ["/bin/bash", "/entrypoint.sh"]

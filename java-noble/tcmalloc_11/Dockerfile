@@ -1,0 +1,58 @@
+# syntax=docker/dockerfile:1
+#
+# Copyright (c) 2021 Matthew Penner
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+#
+
+FROM debian:bookworm-slim AS builder
+
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    apt-get update && \
+    apt-get install -y --no-install-recommends \
+        build-essential ca-certificates git automake libtool autoconf
+
+RUN --mount=type=bind,source=scripts/build/tcmalloc.sh,target=/tmp/build.sh \
+    bash /tmp/build.sh
+# Adapted from https://github.com/pterodactyl/yolks/blob/master/java/8/Dockerfile
+FROM --platform=$TARGETOS/$TARGETARCH eclipse-temurin:11-jdk-noble
+
+LABEL       author="Matthew Penner" maintainer="matthew@pterodactyl.io"
+
+LABEL       org.opencontainers.image.source="https://github.com/pterodactyl/yolks"
+LABEL       org.opencontainers.image.licenses=MIT
+
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    apt-get update && \
+    apt-get install -y --no-install-recommends curl ca-certificates tar fontconfig libfreetype6 tzdata iproute2 numactl libstdc++6 && \
+    useradd -d /home/container -m container
+
+USER container
+ENV USER=container \
+    HOME=/home/container
+
+WORKDIR /home/container/
+
+# Changes: Copy compiled libtcmalloc_minimal.so file to final image.
+COPY --from=builder /usr/local/lib/libtcmalloc_minimal.so* /usr/local/lib/
+COPY scripts/tcmalloc.sh /entrypoint.sh
+
+CMD ["/bin/bash", "/entrypoint.sh"]

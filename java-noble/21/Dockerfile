@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 #
 # Copyright (c) 2021 Matthew Penner
 #
@@ -22,36 +23,14 @@
 
 FROM debian:bookworm-slim AS builder
 
-# Install deps for jemalloc building
-RUN apt-get update && \
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    apt-get update && \
     apt-get install -y --no-install-recommends \
-        build-essential \
-        graphviz \
-        which \
-        lsof \
-        curl \
-        ca-certificates \
-        openssl \
-        git \
-        tar \
-        sqlite3 \
-        fontconfig \
-        libfreetype6 \
-        tzdata \
-        iproute2 \
-        libstdc++6 \
-        autoconf && \
-    rm -rf /var/lib/apt/lists/*
+        build-essential ca-certificates git autoconf
 
-RUN mkdir -p /opt /tmp/jprof /tmp/nmt /tmp/pmap /diagnostic
-
-WORKDIR /opt
-
-# We manually compile jemalloc here, as installing through apt-get (libjemalloc2) does not enable the profiling options we need in Jemalloc.
-# If you look in yhe build script, we use the --enable-prof flag in the autogen.sh script to enable profiling.
-COPY scripts/build/jemalloc.sh /opt/jemalloc.sh
-RUN chmod +x /opt/jemalloc.sh
-RUN /opt/jemalloc.sh
+RUN --mount=type=bind,source=scripts/build/jemalloc.sh,target=/tmp/build.sh \
+    bash /tmp/build.sh
 # Adapted from https://github.com/pterodactyl/yolks/blob/master/java/21/Dockerfile
 FROM --platform=$TARGETOS/$TARGETARCH eclipse-temurin:21-jdk-noble
 
@@ -61,11 +40,12 @@ LABEL       org.opencontainers.image.source="https://github.com/pterodactyl/yolk
 LABEL       org.opencontainers.image.licenses=MIT
 
 # Changes made here:
-# - Added libjemalloc-dev, graphviz and binutils, to provide access to the jeprof command (graphviz and binutils are dependencies of jeprof)
-RUN apt-get update -y && \
-    apt-get install -y --no-install-recommends screen procps libjemalloc-dev graphviz binutils lsof curl ca-certificates openssl git tar sqlite3 fontconfig libfreetype6 tzdata iproute2 numactl libstdc++6 && \
-    useradd -d /home/container -m container && \
-    rm -rf /var/lib/apt/lists/*
+# - Copied jeprof from builder and added graphviz and binutils (dependencies of jeprof), avoiding libjemalloc-dev bloat
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    apt-get update && \
+    apt-get install -y --no-install-recommends procps graphviz binutils curl ca-certificates tar fontconfig libfreetype6 tzdata iproute2 numactl libstdc++6 && \
+    useradd -d /home/container -m container
 
 USER container
 ENV USER=container \
@@ -75,6 +55,7 @@ WORKDIR /home/container/
 
 # Changes: Copy compiled libjemalloc.so file to final image.
 COPY --from=builder /usr/local/lib/libjemalloc.so* /usr/local/lib/
+COPY --from=builder /usr/local/bin/jeprof /usr/local/bin/jeprof
 COPY scripts/jemalloc.sh /entrypoint.sh
 
 CMD ["/bin/bash", "/entrypoint.sh"]

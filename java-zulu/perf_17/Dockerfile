@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 #
 # Copyright (c) 2021 Matthew Penner
 #
@@ -22,35 +23,14 @@
 
 FROM debian:bookworm-slim AS builder
 
-# Install deps for mimalloc building
-RUN apt-get update && \
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    apt-get update && \
     apt-get install -y --no-install-recommends \
-        build-essential \
-        which \
-        lsof \
-        curl \
-        ca-certificates \
-        openssl \
-        git \
-        tar \
-        sqlite3 \
-        fontconfig \
-        libfreetype6 \
-        tzdata \
-        iproute2 \
-        libstdc++6 \
-        cmake \
-        autoconf && \
-    rm -rf /var/lib/apt/lists/*
+        build-essential ca-certificates git cmake
 
-RUN mkdir -p /opt /tmp/jprof /tmp/nmt /tmp/pmap /diagnostic
-
-WORKDIR /opt
-
-# We manually compile mimalloc here
-COPY scripts/build/mimalloc.sh /opt/mimalloc.sh
-RUN chmod +x /opt/mimalloc.sh && /opt/mimalloc.sh
-
+RUN --mount=type=bind,source=scripts/build/mimalloc.sh,target=/tmp/build.sh \
+    bash /tmp/build.sh
 # Adapted from https://github.com/pterodactyl/yolks/blob/master/java/17/Dockerfile
 FROM --platform=$TARGETOS/$TARGETARCH azul/zulu-openjdk-debian:17-latest
 
@@ -59,10 +39,11 @@ LABEL       author="Matthew Penner" maintainer="matthew@pterodactyl.io"
 LABEL       org.opencontainers.image.source="https://github.com/pterodactyl/yolks"
 LABEL       org.opencontainers.image.licenses=MIT
 
-RUN apt-get update -y && \
-    apt-get install -y --no-install-recommends screen lsof curl ca-certificates openssl git tar sqlite3 fontconfig libfreetype6 tzdata iproute2 numactl libstdc++6 && \
-    useradd -d /home/container -m container && \
-    rm -rf /var/lib/apt/lists/*
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    apt-get update && \
+    apt-get install -y --no-install-recommends curl ca-certificates tar fontconfig libfreetype6 tzdata iproute2 numactl libstdc++6 && \
+    useradd -d /home/container -m container
 
 USER container
 ENV USER=container \

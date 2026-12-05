@@ -73,14 +73,18 @@ jobs:
                   file: ./${{ inputs.family }}/${{ matrix.tag }}/Dockerfile
                   platforms: linux/${{ matrix.arch }}
                   load: true
-                  tags: smoke
+                  tags: ${{ env.IMAGE }}:${{ matrix.tag }}
 
             - name: Test
               run: |
-                  out=$(docker run --rm -e STARTUP="java -version" smoke 2>&1) || { echo "$out"; exit 1; }
+                  out=$(docker run --rm -e STARTUP="java -version" ${{ env.IMAGE }}:${{ matrix.tag }} 2>&1) || { echo "$out"; exit 1; }
                   echo "$out"
                   if grep -q "cannot be preloaded" <<< "$out"; then
                       echo "::error::Allocator failed to preload"
+                      exit 1
+                  fi
+                  if grep -qi "error\|failed\|unable" <<< "$out"; then
+                      echo "::error::Container test failed with errors"
                       exit 1
                   fi
 

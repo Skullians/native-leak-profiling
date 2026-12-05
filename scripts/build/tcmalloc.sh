@@ -25,5 +25,6 @@ echo "Building tcmalloc"
 ./configure --enable-minimal --disable-debugalloc
 make -j"$(nproc)"
 make install
+strip --strip-unneeded /usr/local/lib*/libtcmalloc_minimal.so*
 
 echo "tcmalloc installed"

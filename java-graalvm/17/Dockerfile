@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 #
 # Copyright (c) 2021 Matthew Penner
 #
@@ -22,38 +23,25 @@
 
 FROM ghcr.io/graalvm/jdk-community:17-ol9 AS builder
 
-# Install deps for jemalloc building
 RUN microdnf install -y epel-release && \
-    microdnf update && \
-    microdnf install -y gcc gcc-c++ make git autoconf tar
+    microdnf install -y gcc gcc-c++ make git autoconf tar && \
+    microdnf clean all
 
-RUN mkdir -p /opt /tmp/jprof /tmp/nmt /tmp/pmap /diagnostic
+RUN --mount=type=bind,source=scripts/build/jemalloc.sh,target=/tmp/build.sh \
+    bash /tmp/build.sh
 
-WORKDIR /opt
-
-# We manually compile jemalloc here, as installing through apt-get (libjemalloc2) does not enable the profiling options we need in Jemalloc.
-# If you look in yhe build script, we use the --enable-prof flag in the autogen.sh script to enable profiling.
-COPY scripts/build/jemalloc.sh /opt/jemalloc.sh
-RUN chmod +x /opt/jemalloc.sh
-RUN /opt/jemalloc.sh
 # Adapted from https://github.com/trenutoo/pterodactyl-images/blob/main/java-graalvm/17/Dockerfile
 FROM --platform=$TARGETOS/$TARGETARCH ghcr.io/graalvm/jdk-community:17-ol9
 
 LABEL author="Softwarenoob" maintainer="admin@softwarenoob.com"
 LABEL org.opencontainers.image.source="https://github.com/Software-Noob/pterodactyl-images"
-LABEL org.opencontainers.image.licenses="MIT"
+LABEL org.opencontainers.image.licenses=MIT
 
-# Changes made here:
-# - Added jemalloc-devel and graphviz, to provide access to the jeprof command (graphviz is a dependency of jeprof)
-# We install the EPEL repository to have access to jeprof.
 RUN microdnf install -y epel-release && \
-    microdnf update && \
-    microdnf install -y procps-ng curl jemalloc-devel graphviz ca-certificates openssl git tar sqlite fontconfig tzdata iproute gcc gcc-c++ freetype libstdc++ lsof numactl glibc glibc-locale-source glibc-langpack-en && \
+    microdnf install -y procps-ng curl graphviz binutils ca-certificates tar fontconfig tzdata iproute freetype libstdc++ numactl glibc-langpack-en && \
     microdnf clean all && \
-    adduser --home-dir /home/container container
-
-# jeprof is picky
-RUN test -n "$JAVA_HOME" && mkdir -p /opt/java && ln -sfn "$JAVA_HOME" /opt/java/openjdk
+    adduser --home-dir /home/container container && \
+    test -n "$JAVA_HOME" && mkdir -p /opt/java && ln -sfn "$JAVA_HOME" /opt/java/openjdk
 
 USER container
 ENV USER=container \
@@ -61,8 +49,8 @@ ENV USER=container \
 
 WORKDIR /home/container/
 
-# Changes: Copy compiled libjemalloc.so file to final image.
 COPY --from=builder /usr/local/lib/libjemalloc.so* /usr/local/lib/
+COPY --from=builder /usr/local/bin/jeprof /usr/local/bin/jeprof
 COPY scripts/jemalloc.sh /entrypoint.sh
 COPY scripts/graalvm-eol.sh /graalvm-eol.sh
 
