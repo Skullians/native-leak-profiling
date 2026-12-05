@@ -1,9 +1,6 @@
 # Docker build context exclusions
 # For native-leak-profiling images
 
-# Build scripts - not needed at runtime
-scripts/
-
 # Documentation and licensing
 *.md
 LICENSE

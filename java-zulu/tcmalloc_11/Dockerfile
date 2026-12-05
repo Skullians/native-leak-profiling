@@ -61,7 +61,7 @@ LABEL       org.opencontainers.image.source="https://github.com/pterodactyl/yolk
 LABEL       org.opencontainers.image.licenses=MIT
 
 RUN apt-get update -y && \
-    apt-get install -y --no-install-recommends ca-certificates tzdata libstdc++6 && \
+    apt-get install -y --no-install-recommends ca-certificates tzdata iproute2 libstdc++6 && \
     useradd -d /home/container -m container && \
     rm -rf /var/lib/apt/lists/*
 
